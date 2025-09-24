@@ -1,0 +1,163 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String  @map("user_id")
+  type               String
+  provider           String
+  providerAccountId  String  @map("provider_account_id")
+  refresh_token      String? @db.Text
+  access_token       String? @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String? @db.Text
+  session_state      String?
+ 
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+ 
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+ 
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+ 
+  @@map("sessions")
+}
+ 
+enum UserRole {
+  ADMIN
+  OPERATOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id            String     @id @default(cuid())
+  name          String?
+  email         String?    @unique
+  emailVerified DateTime?  @map("email_verified")
+  image         String?
+  password      String?    // Pour l'authentification par email/mot de passe
+  role          UserRole   @default(ADMIN)
+  status        UserStatus @default(ACTIVE)
+  
+  // Informations bancaires (pour les opérateurs)
+  bankName      String?    @map("bank_name")        // Nom de la banque
+  bankCode      String?    @unique @map("bank_code") // Code unique de la banque
+  bankAddress   String?    @map("bank_address")     // Adresse de la banque
+  bankPhone     String?    @map("bank_phone")       // Téléphone de la banque
+  bankEmail     String?    @map("bank_email")       // Email de contact de la banque
+  licenseNumber String?    @unique @map("license_number") // Numéro de licence bancaire
+  
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+  accounts      Account[]
+  sessions      Session[]
+  
+  // Relations avec les ATM (pour les opérateurs)
+  atms          Atm[]      // ATM gérés par cet opérateur
+
+  @@map("users")
+}
+ 
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+ 
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// Modèle pour les provinces de Kinshasa
+model Province {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  slug      String?    @unique // Slug pour URL (ex: equateur, haut-katanga, etc.)
+  code      String     @unique // Code province (ex: KIN01, KIN02, etc.)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  
+  // Relations
+  communes  Commune[]
+  
+  @@map("provinces")
+}
+
+// Modèle pour les communes
+model Commune {
+  id         String     @id @default(cuid())
+  name       String
+  slug      String?    @unique // Slug pour URL (ex: kinshasa, etc.)
+  code       String     @unique // Code commune (ex: KIN01-GOL, KIN01-KIN, etc.)
+  provinceId String     @map("province_id")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  updatedAt  DateTime   @updatedAt @map("updated_at")
+  
+  // Relations
+  province   Province   @relation(fields: [provinceId], references: [id], onDelete: Cascade)
+  atms       Atm[]
+  
+  @@unique([name, provinceId]) // Une commune unique par province
+  @@map("communes")
+}
+
+// Statut des ATM
+enum AtmStatus {
+  ACTIVE       // Opérationnel
+  MAINTENANCE  // En maintenance
+  OUT_OF_ORDER // Hors service
+  INACTIVE     // Inactif
+}
+
+// Modèle pour les ATM
+model Atm {
+  id          String     @id @default(cuid())
+  name        String     // Nom de l'ATM (ex: "ATM BCME Centre-Ville")
+  slug      String?    @unique // Slug pour URL (ex: kinshasa, etc.)
+  address     String     // Adresse complète
+  latitude    Float      // Coordonnées GPS (obligatoire)
+  longitude   Float      // Coordonnées GPS (obligatoire)
+  status      AtmStatus  @default(ACTIVE)
+  
+  // Informations techniques
+  model       String?    // Modèle de l'ATM
+  serialNumber String?   @unique @map("serial_number")
+  installDate DateTime?  @map("install_date")
+  lastMaintenance DateTime? @map("last_maintenance")
+  
+  // Relations
+  operatorId  String     @map("operator_id")
+  communeId   String     @map("commune_id")
+  
+  operator    User       @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  commune     Commune    @relation(fields: [communeId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  
+  @@map("atms")
+}
